@@ -1,5 +1,7 @@
 #include "flash.h"
 
+// See LICENSE file for copyright and license details
+
 /******************************************
  * DBUS HELPERS
  *****************************************/

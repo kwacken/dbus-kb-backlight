@@ -5,6 +5,8 @@
 #include <math.h>
 #include <argp.h>
 
+// See LICENSE file for copyright and license details
+
 /******************************************
  * CONFIGURATION
  *****************************************/
