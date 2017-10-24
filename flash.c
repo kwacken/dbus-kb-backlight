@@ -19,19 +19,24 @@ void set_backlight(DBusConnection *conn, int value, DBusError err);
 
 void breath(DBusConnection *conn, int time, DBusError err) {
 
-  struct timespec in, out, tmp;
+  struct timespec in, out, up, tmp;
   double frac_part, int_part;
 
 
   double max = (double) get_maxbacklight(conn, err);
   printf("Max brightness: %.6f\n", max);
 
-  frac_part = modf((2.0/max), &int_part);
+  frac_part = modf((1.5/max), &int_part);
   printf("Frac: %.6f\n", frac_part);
   printf("Int: %i\n", (int) int_part);
 
   in.tv_sec = (long int) int_part;
   in.tv_nsec = (long int) ceil(frac_part*NSEC_SEC);
+
+  double d = ((frac_part + int_part)*NSEC_SEC)/2.0;
+
+  up.tv_sec = 0;
+  up.tv_nsec = (long int) ceil(d);
 
   out.tv_sec = (long int) 2*int_part;
   out.tv_nsec = 2*in.tv_nsec;
@@ -46,18 +51,23 @@ void breath(DBusConnection *conn, int time, DBusError err) {
 
     for(j = 1; j < steps; j++) {
       set_backlight(conn, j, err);
-      nanosleep(&in, &tmp);
+      nanosleep(&up, &tmp);
+      tmp.tv_sec = 0; tmp.tv_nsec = 0;
     }
 
     set_backlight(conn, steps, err);
     nanosleep(&out, &tmp);
+    tmp.tv_sec = 0; tmp.tv_nsec = 0;
 
     for(k = steps; k >= 0; k--) {
       set_backlight(conn, k, err);
-      nanosleep(&out, &tmp);
+      nanosleep(&in, &tmp);
+      tmp.tv_sec = 0; tmp.tv_nsec = 0;
     }
-
-    printf("Finished %i\n",i);
+    set_backlight(conn, k, err);
+    sleep(1); nanosleep(&out, &tmp);
+    tmp.tv_sec = 0; tmp.tv_nsec = 0;
+    printf("Finished %i @ %i\n",i,get_backlight(conn, err));
   }
 
 }
