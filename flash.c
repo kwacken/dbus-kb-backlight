@@ -1,101 +1,59 @@
-#include <dbus/dbus.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <time.h>
-#include <math.h>
+#include "flash.h"
 
-#define SLEEP_TIME 1
+/******************************************
+ * DBUS HELPERS
+ *****************************************/
 
-#define NSEC_SEC 1000000000.0
-
-const char *interface = "org.freedesktop.UPower";
-
-
-void check(DBusError *err);
-int  get_backlight(DBusConnection *conn, DBusError err);
-int  get_maxbacklight(DBusConnection *conn, DBusError err);
-void set_backlight(DBusConnection *conn, int value, DBusError err);
-
-void breath(DBusConnection *conn, int time, DBusError err) {
-
-  struct timespec in, out, up, tmp;
-  double frac_part, int_part;
-
-
-  double max = (double) get_maxbacklight(conn, err);
-  printf("Max brightness: %.6f\n", max);
-
-  frac_part = modf((1.5/max), &int_part);
-  printf("Frac: %.6f\n", frac_part);
-  printf("Int: %i\n", (int) int_part);
-
-  in.tv_sec = (long int) int_part;
-  in.tv_nsec = (long int) ceil(frac_part*NSEC_SEC);
-
-  double d = ((frac_part + int_part)*NSEC_SEC)/2.0;
-
-  up.tv_sec = 0;
-  up.tv_nsec = (long int) ceil(d);
-
-  out.tv_sec = (long int) 2*int_part;
-  out.tv_nsec = 2*in.tv_nsec;
-
-  printf("Time-out seconds: %ld\n", out.tv_sec);
-  printf("Time-out nseconds: %ld\n", out.tv_nsec);
-
-  int steps = (int) max;
-  printf("Steps: %d\n", steps);
-  int i, j, k;
-  for(i = 0; i < time; i++) {
-
-    for(j = 1; j < steps; j++) {
-      set_backlight(conn, j, err);
-      nanosleep(&up, &tmp);
-      tmp.tv_sec = 0; tmp.tv_nsec = 0;
-    }
-
-    set_backlight(conn, steps, err);
-    nanosleep(&out, &tmp);
-    tmp.tv_sec = 0; tmp.tv_nsec = 0;
-
-    for(k = steps; k >= 0; k--) {
-      set_backlight(conn, k, err);
-      nanosleep(&in, &tmp);
-      tmp.tv_sec = 0; tmp.tv_nsec = 0;
-    }
-    set_backlight(conn, k, err);
-    sleep(1); nanosleep(&out, &tmp);
-    tmp.tv_sec = 0; tmp.tv_nsec = 0;
-    printf("Finished %i @ %i\n",i,get_backlight(conn, err));
-  }
-
-}
-
-int main() {
-  DBusConnection *conn;
-  DBusError err;
-
-  int current_value;
-  int new_value = SLEEP_TIME;
-
+// Initialize connection to System bus
+void init_connection() {
   dbus_error_init(&err);
   conn = dbus_bus_get(DBUS_BUS_SYSTEM, &err);
-  check(&err);
-
-  current_value = get_backlight(conn, err);
-  printf("The current value is: %i\n", current_value);
-
-  /* set_backlight(conn, new_value, err); */
-  /* //  sleep(1); */
-  /* set_backlight(conn, 0, err); */
-
-  breath(conn, 10, err);
-
-  return 0;
+  check();
 }
 
-void set_backlight(DBusConnection *conn, int value, DBusError err) {
+// Generic function to get int32s from DBus
+int get_value(char* method) {
+  DBusMessage *msg;
+  DBusMessage *reply;
+  int value;
+
+  msg = dbus_message_new_method_call(interface,
+                                     "/org/freedesktop/UPower/KbdBacklight",
+                                     "org.freedesktop.UPower.KbdBacklight",
+                                     method);
+
+  reply = dbus_connection_send_with_reply_and_block(conn,
+                                                    msg,
+                                                    1000,
+                                                    &err);
+  check();
+
+  dbus_message_get_args(reply,
+                        &err,
+                        DBUS_TYPE_INT32, &value,
+                        DBUS_TYPE_INVALID);
+  check();
+
+  dbus_message_unref(msg);
+  dbus_message_unref(reply);
+
+  return value;
+}
+
+// Error checking helper for DBus commands
+void check() {
+  if (!dbus_error_is_set(&err))
+    return;
+  puts((&err)->message);
+  abort();
+}
+
+/******************************************
+ * KEYBOARD HELPERS
+ *****************************************/
+
+// Set the backlight to the given value
+void set_backlight(int value) {
   DBusMessage *msg;
   DBusMessageIter args;
 
@@ -113,68 +71,134 @@ void set_backlight(DBusConnection *conn, int value, DBusError err) {
   }
 
   dbus_connection_send_with_reply_and_block(conn, msg, 1000, &err);
-  check(&err);
+  check();
 
   dbus_message_unref(msg);
 }
 
-int get_backlight(DBusConnection *conn, DBusError err) {
-  DBusMessage *msg;
-  DBusMessage *reply;
-  int value;
-
-  msg = dbus_message_new_method_call(interface,
-                                     "/org/freedesktop/UPower/KbdBacklight",
-                                     "org.freedesktop.UPower.KbdBacklight",
-                                     "GetBrightness");
-
-  reply = dbus_connection_send_with_reply_and_block(conn,
-                                                    msg,
-                                                    1000,
-                                                    &err);
-  check(&err);
-
-  dbus_message_get_args(reply,
-                        &err,
-                        DBUS_TYPE_INT32, &value,
-                        DBUS_TYPE_INVALID);
-
-  dbus_message_unref(msg);
-  dbus_message_unref(reply);
-
-  return value;
+// Wrappers for getting values from DBus
+int get_backlight() {
+  return get_value("GetBrightness");
 }
 
-int get_maxbacklight(DBusConnection *conn, DBusError err) {
-  DBusMessage *msg;
-  DBusMessage *reply;
-  int value;
-
-  msg = dbus_message_new_method_call(interface,
-                                     "/org/freedesktop/UPower/KbdBacklight",
-                                     "org.freedesktop.UPower.KbdBacklight",
-                                     "GetMaxBrightness");
-
-  reply = dbus_connection_send_with_reply_and_block(conn,
-                                                    msg,
-                                                    1000,
-                                                    &err);
-  check(&err);
-
-  dbus_message_get_args(reply,
-                        &err,
-                        DBUS_TYPE_INT32, &value,
-                        DBUS_TYPE_INVALID);
-
-  dbus_message_unref(msg);
-  dbus_message_unref(reply);
-
-  return value;
+int get_maxbacklight() {
+  return get_value("GetMaxBrightness");
 }
 
-void check(DBusError *err) {
-  if (!dbus_error_is_set(err))
-    return;
-  puts(err->message);
-  abort();
+// Simple wrapper for nanosleep
+void sleep(struct timespec time) {
+  struct timespec tmp;
+  nanosleep(&time, &tmp);
+}
+
+// Get the timings to be passed into 'breath'... These numbers are weird.
+// To increase/decrease timing modify 'PAUSE_MULTI' in the header-config section
+Timing get_timing() {
+  Timing ret;
+  struct timespec in, hold_in, out, hold_out;
+
+  double frac_part, int_part;
+
+  double max = (double) get_maxbacklight();
+
+  frac_part = modf((PAUSE_MULTI/max), &int_part);
+
+  double d = ((frac_part + int_part)*NSEC_SEC)/2.0;
+
+  in.tv_sec = (long int) int_part;
+  in.tv_nsec = (long int) ceil(d);
+
+  hold_in.tv_sec = (long int) 2*int_part;
+  hold_in.tv_nsec = 2*in.tv_nsec;
+
+  out.tv_sec  = (long int) int_part;
+  out.tv_nsec = (long int) ceil(frac_part*NSEC_SEC);
+
+  hold_out = hold_in;
+
+  ret.in = in;
+  ret.hold_in = hold_in;
+  ret.out = out;
+  ret.hold_out = hold_out;
+
+  return ret;
+}
+
+// Increase the brightness of the keyboard and then decrease
+// based off the given pause times.
+void breath(Timing pauses) {
+
+  int i;
+  for(i = 0; i <= get_maxbacklight(); i++) {
+    sleep(pauses.in);
+    set_backlight(i);
+  }
+
+  sleep(pauses.hold_in);
+
+  for(; i >= 0; i--) {
+    set_backlight(i);
+    sleep(pauses.out);
+  }
+
+  set_backlight(i);
+  sleep(pauses.hold_out);
+}
+
+/******************************************
+ * MAIN
+ *****************************************/
+
+// Option parser used  by argp
+error_t parse_opt(int key, char *arg, struct argp_state *state) {
+  struct arguments *arguments = state->input;
+
+  switch (key) {
+  case 'b':
+    arguments->breathe = atoi(arg);
+    break;
+  case 'g':
+    arguments->get = 1;
+    break;
+  case 'm':
+    arguments->max = 1;
+    break;
+  case 's':
+    arguments->set = atoi(arg);
+    break;
+  default:
+    return ARGP_ERR_UNKNOWN;
+  }
+  return 0;
+}
+
+int main(int argc, char **argv) {
+
+  struct arguments args;
+  args.breathe = -1; // Default options
+  args.get = 0;
+  args.max = 0;
+  args.set = -1;
+
+  argp_parse (&argp, argc, argv, 0, 0, &args); // Parse
+
+  init_connection(); // Initialize System DBus connection
+
+  if(args.get)
+    printf("Current value: %i\n", get_backlight());
+
+  if(args.max)
+    printf("Maximum value: %i\n", get_maxbacklight());
+
+  if(args.set != -1)
+    set_backlight(args.set);
+
+  if(args.breathe != -1) {
+    Timing t = get_timing();
+    for(int i = 0; i < args.breathe; i++) {
+      breath(t);
+    }
+  }
+
+  return 0;
 }
