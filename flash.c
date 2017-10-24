@@ -86,7 +86,7 @@ int get_maxbacklight() {
 }
 
 // Simple wrapper for nanosleep
-void sleep(struct timespec time) {
+void sleep_wrap(struct timespec time) {
   struct timespec tmp;
   nanosleep(&time, &tmp);
 }
@@ -130,19 +130,19 @@ void breath(Timing pauses) {
 
   int i;
   for(i = 0; i <= get_maxbacklight(); i++) {
-    sleep(pauses.in);
+    sleep_wrap(pauses.in);
     set_backlight(i);
   }
 
-  sleep(pauses.hold_in);
+  sleep_wrap(pauses.hold_in);
 
   for(; i >= 0; i--) {
     set_backlight(i);
-    sleep(pauses.out);
+    sleep_wrap(pauses.out);
   }
 
   set_backlight(i);
-  sleep(pauses.hold_out);
+  sleep_wrap(pauses.hold_out);
 }
 
 /******************************************

@@ -79,7 +79,7 @@ int  get_maxbacklight();
 void set_backlight(int value);
 
 // nanosleep wrapper
-void sleep(struct timespec time);
+void sleep_wrap(struct timespec time);
 
 // Calculate the timings for "breath"
 Timing get_timing();
