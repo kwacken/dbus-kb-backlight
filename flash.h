@@ -1,8 +1,9 @@
+#define _POSIX_C_SOURCE 199309L
 #include <dbus/dbus.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
 #include <math.h>
+#include <time.h>
 #include <argp.h>
 
 // See LICENSE file for copyright and license details
